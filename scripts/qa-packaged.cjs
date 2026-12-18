@@ -1,0 +1,41 @@
+const { _electron: electron } = require('playwright');
+const path = require('path');
+const fs = require('fs');
+const root = path.join(__dirname, '..');
+const exe = path.join(root, 'release', 'win-unpacked', 'Pulse.exe');
+const shots = path.join(root, 'screenshots', 'qa');
+fs.mkdirSync(shots, { recursive: true });
+const results = [];
+function check(name, ok, extra = '') {
+  results.push({ name, ok });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${extra ? ' — ' + extra : ''}`);
+}
+(async () => {
+  check('packaged exe exists', fs.existsSync(exe), exe);
+  check('bundled agent exists', fs.existsSync(path.join(root, 'release', 'win-unpacked', 'resources', 'agent', 'PulseAgent.exe')));
+  const app = await electron.launch({ executablePath: exe, args: [], env: { ...process.env, PULSE_MAXIMIZE: '0' } });
+  const page = await app.firstWindow();
+  const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  page.on('pageerror', e => errors.push(e.message));
+  await page.waitForSelector('.app', { timeout: 25000 });
+  check('packaged app boots', true);
+  const boot = await page.evaluate(() => window.pulse.getBootstrap());
+  check('running from packaged asar', boot.isPackaged === true, `version=${boot.appVersion} connected=${boot.agent.connected}`);
+  await page.waitForTimeout(6500);
+  await page.screenshot({ path: path.join(shots, '30-packaged-overview.png') });
+  await page.keyboard.press('Control+3');
+  await page.waitForTimeout(1800);
+  const rows = await page.locator('.proc-row').count();
+  check('packaged telemetry populates processes', rows > 8, `visible rows=${rows}`);
+  await page.screenshot({ path: path.join(shots, '31-packaged-processes.png') });
+  await page.keyboard.press('Control+8');
+  await page.waitForTimeout(900);
+  const autoToggle = page.locator('.setting-row .toggle').nth(1);
+  check('auto-launch toggle enabled in packaged mode', !(await autoToggle.isDisabled()));
+  check('no renderer errors', errors.length === 0, errors.slice(0, 2).join(' | '));
+  const failed = results.filter(r => !r.ok);
+  console.log(`SUMMARY: ${results.length - failed.length}/${results.length} passed`);
+  await app.close();
+  process.exit(failed.length ? 1 : 0);
+})().catch(err => { console.error('PACKAGED QA ERROR', err); process.exit(1); });

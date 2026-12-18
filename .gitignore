@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+.npm-cache/
+
+# Build outputs
+dist/
+release/
+agent/bin/
+agent/obj/
+agent/publish/
+
+# QA / local artifacts
+screenshots/qa/
+*.log
+test-output/
+
+# Tool / editor state
+.mimosa/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local environment
+.env
+.env.*
